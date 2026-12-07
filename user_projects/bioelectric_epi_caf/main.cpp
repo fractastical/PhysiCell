@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -5,6 +6,7 @@
 #include <iomanip>
 #include <iostream>
 #include <omp.h>
+#include <vector>
 
 #include "./core/PhysiCell.h"
 #include "./modules/PhysiCell_standard_modules.h"
@@ -13,6 +15,83 @@
 
 using namespace BioFVM;
 using namespace PhysiCell;
+
+namespace {
+
+double percentile_sorted(const std::vector<double>& sorted, double p) {
+    if (sorted.empty()) return 0.0;
+    const double idx = p * static_cast<double>(sorted.size() - 1);
+    const size_t lo = static_cast<size_t>(std::floor(idx));
+    const size_t hi = std::min(sorted.size() - 1, lo + 1);
+    const double frac = idx - static_cast<double>(lo);
+    return sorted[lo] * (1.0 - frac) + sorted[hi] * frac;
+}
+
+void log_spread_row(
+    std::ofstream& csv,
+    double time_min,
+    const std::vector<Cell*>& cells,
+    const PhysiVolt::LiveStepSummary& elec,
+    double init_radius_um
+) {
+    int n_epi = 0, n_mes = 0, n_caf = 0;
+    std::vector<double> r_tumor, r_xy_tumor, z_tumor;
+    double sum_depol_core = 0.0, sum_depol_rim = 0.0;
+    int n_core = 0, n_rim = 0;
+
+    for (size_t i = 0; i < cells.size(); ++i) {
+        Cell* c = cells[i];
+        if (c->phenotype.death.dead) continue;
+        const double x = c->position[0], y = c->position[1], z = c->position[2];
+        const double r = std::sqrt(x * x + y * y + z * z);
+        const int dp_idx = c->custom_data.find_variable_index("depolarization_mV");
+        const double depol = (dp_idx >= 0) ? c->custom_data[dp_idx] : 0.0;
+
+        if (c->type_name == "epithelial_tumor") {
+            n_epi++;
+            r_tumor.push_back(r);
+            r_xy_tumor.push_back(std::sqrt(x * x + y * y));
+            z_tumor.push_back(std::fabs(z));
+        } else if (c->type_name == "mesenchymal_tumor") {
+            n_mes++;
+            r_tumor.push_back(r);
+            r_xy_tumor.push_back(std::sqrt(x * x + y * y));
+            z_tumor.push_back(std::fabs(z));
+        } else if (c->type_name == "fibroblast") {
+            n_caf++;
+        }
+
+        if (r <= 0.5 * init_radius_um) {
+            sum_depol_core += depol;
+            n_core++;
+        } else if (r >= 0.75 * init_radius_um) {
+            sum_depol_rim += depol;
+            n_rim++;
+        }
+    }
+
+    std::sort(r_tumor.begin(), r_tumor.end());
+    std::sort(r_xy_tumor.begin(), r_xy_tumor.end());
+    std::sort(z_tumor.begin(), z_tumor.end());
+
+    const double r50 = percentile_sorted(r_tumor, 0.50);
+    const double r95 = percentile_sorted(r_tumor, 0.95);
+    const double rmax = r_tumor.empty() ? 0.0 : r_tumor.back();
+    const double r95_xy = percentile_sorted(r_xy_tumor, 0.95);
+    const double z95 = percentile_sorted(z_tumor, 0.95);
+    const double mean_core = n_core > 0 ? (sum_depol_core / n_core) : 0.0;
+    const double mean_rim = n_rim > 0 ? (sum_depol_rim / n_rim) : 0.0;
+
+    csv << std::fixed << std::setprecision(3)
+        << time_min << "," << cells.size() << "," << (n_epi + n_mes) << ","
+        << n_epi << "," << n_mes << "," << n_caf << ","
+        << r50 << "," << r95 << "," << rmax << ","
+        << r95_xy << "," << z95 << ","
+        << elec.mean_depolarization_mV << "," << mean_core << "," << mean_rim << ","
+        << elec.num_edges << "," << elec.heterotypic_edges << "\n";
+}
+
+} // namespace
 
 int main( int argc, char* argv[] )
 {
@@ -46,16 +125,27 @@ int main( int argc, char* argv[] )
     vp.seed_count = parameters.ints("physivolt_seed_count");
     vp.control_seed = static_cast<uint32_t>(parameters.ints("physivolt_control_seed"));
     vp.within_layer_dz_um = parameters.doubles("physivolt_within_layer_dz_um");
+    if (parameters.strings.find_index("physivolt_live_topology") != -1) {
+        vp.live_topology = parameters.strings("physivolt_live_topology");
+    }
+    if (parameters.doubles.find_index("physivolt_live_current_scale") != -1) {
+        vp.live_current_scale = parameters.doubles("physivolt_live_current_scale");
+    }
     const double live_step_s = parameters.doubles("physivolt_live_step_s");
+    const double init_radius_um = parameters.doubles("spheroid_radius_um");
 
     set_save_biofvm_mesh_as_matlab(true);
     set_save_biofvm_data_as_matlab(true);
     set_save_biofvm_cell_data(true);
     set_save_biofvm_cell_data_as_custom_matlab(true);
 
-    // Initial bioelectric solve + snapshot
+    // Initial bioelectric solve + snapshot + spread metrics CSV
     PhysiVolt::LiveStepSummary init_elec = PhysiVolt::step_live_bioelectricity(*all_cells, vp, live_step_s);
-    std::cout << "\n[PhysiVolt+Grammar] t=0 min: cells=" << init_elec.num_cells
+    std::ofstream spread_csv((PhysiCell_settings.folder + "/spread_metrics.csv").c_str());
+    spread_csv << "time_min,n_total,n_tumor,n_epi,n_mes,n_caf,r50_um,r95_um,rmax_um,r95_xy_um,z95_um,mean_depol_mV,core_depol_mV,rim_depol_mV,edges,het_edges\n";
+    log_spread_row(spread_csv, 0.0, *all_cells, init_elec, init_radius_um);
+    std::cout << "\n[PhysiVolt+Grammar] t=0 min (topo=" << vp.live_topology
+              << ", I_scale=" << vp.live_current_scale << "): cells=" << init_elec.num_cells
               << " edges=" << init_elec.num_edges
               << " heterotypic_edges=" << init_elec.heterotypic_edges
               << " mean_depol=" << std::fixed << std::setprecision(2) << init_elec.mean_depolarization_mV << " mV\n";
@@ -68,6 +158,7 @@ int main( int argc, char* argv[] )
     SVG_plot(filename, microenvironment, 0.0, PhysiCell_globals.current_time, bioelectric_epi_caf_coloring, paint_by_density_percentage);
 
     double next_elec_time = phenotype_dt;
+    double next_csv_time = 60.0;
     double report_time = 180.0;
 
     try {
@@ -99,6 +190,12 @@ int main( int argc, char* argv[] )
             if (PhysiCell_globals.current_time >= next_elec_time - 0.01 * diffusion_dt) {
                 PhysiVolt::LiveStepSummary elec = PhysiVolt::step_live_bioelectricity(*all_cells, vp, live_step_s);
                 next_elec_time += phenotype_dt;
+
+                if (PhysiCell_globals.current_time >= next_csv_time - 0.01 * diffusion_dt) {
+                    log_spread_row(spread_csv, PhysiCell_globals.current_time, *all_cells, elec, init_radius_um);
+                    spread_csv.flush();
+                    next_csv_time += 60.0;
+                }
 
                 if (PhysiCell_globals.current_time >= report_time - 0.01 * diffusion_dt) {
                     int n_epi = 0, n_mes = 0, n_caf = 0;

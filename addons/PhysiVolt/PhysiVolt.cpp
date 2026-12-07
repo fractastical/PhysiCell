@@ -434,7 +434,7 @@ LiveStepSummary step_live_bioelectricity(
         const int g_idx = c->custom_data.find_variable_index("gj_conductance_scale");
         if (g_idx >= 0) gj_scale[i] = std::max(0.0, c->custom_data[g_idx]);
         const int i_idx = c->custom_data.find_variable_index("depolarizing_current_pA");
-        if (i_idx >= 0) current_pA[i] = c->custom_data[i_idx];
+        if (i_idx >= 0) current_pA[i] = params.live_current_scale * c->custom_data[i_idx];
         // Dead cells decouple electrically and carry no active drive
         if (c->phenotype.death.dead) {
             gj_scale[i] = 0.0;
@@ -444,28 +444,35 @@ LiveStepSummary step_live_bioelectricity(
     }
     summary.mean_gj_scale = sum_gj / n;
 
-    // Build live 3D contact graph with symmetric hemichannel weights G_ij = G_0 * sqrt(s_i * s_j)
+    // Build live contact graph with symmetric hemichannel weights G_ij = G_0 * sqrt(s_i * s_j)
+    // Respects params.live_topology ("full_3d", "within_layers", or "uncoupled" / Cx43 block)
     std::vector<Edge> edges;
     std::vector<double> edge_scale;
     std::vector<int> deg(n, 0);
     int heterotypic = 0;
 
-    for (int i = 0; i < n; ++i) {
-        if (gj_scale[i] <= 0.0) continue;
-        const double ri = cells[i]->phenotype.geometry.radius;
-        for (int j = i + 1; j < n; ++j) {
-            if (gj_scale[j] <= 0.0) continue;
-            const double rj = cells[j]->phenotype.geometry.radius;
-            const double cutoff = params.contact_radius_factor * (ri + rj);
-            const double d = dist3(cells[i]->position, cells[j]->position);
-            if (d <= cutoff) {
-                const double w = std::sqrt(gj_scale[i] * gj_scale[j]);
-                if (w > 0.0) {
-                    edges.push_back({ i, j });
-                    edge_scale.push_back(w);
-                    deg[i]++;
-                    deg[j]++;
-                    if (cells[i]->type != cells[j]->type) heterotypic++;
+    if (params.live_topology != "uncoupled" && params.coupling_S > 0.0) {
+        const bool slab_only = (params.live_topology == "within_layers");
+        for (int i = 0; i < n; ++i) {
+            if (gj_scale[i] <= 0.0) continue;
+            const double ri = cells[i]->phenotype.geometry.radius;
+            for (int j = i + 1; j < n; ++j) {
+                if (gj_scale[j] <= 0.0) continue;
+                if (slab_only && std::fabs(cells[i]->position[2] - cells[j]->position[2]) > params.within_layer_dz_um) {
+                    continue;
+                }
+                const double rj = cells[j]->phenotype.geometry.radius;
+                const double cutoff = params.contact_radius_factor * (ri + rj);
+                const double d = dist3(cells[i]->position, cells[j]->position);
+                if (d <= cutoff) {
+                    const double w = std::sqrt(gj_scale[i] * gj_scale[j]);
+                    if (w > 0.0) {
+                        edges.push_back({ i, j });
+                        edge_scale.push_back(w);
+                        deg[i]++;
+                        deg[j]++;
+                        if (cells[i]->type != cells[j]->type) heterotypic++;
+                    }
                 }
             }
         }

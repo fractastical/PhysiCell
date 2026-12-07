@@ -70,6 +70,10 @@ struct Parameters {
     double electrical_duration_s = 0.8;
     int num_frames = 101;          // 0.000 s to 0.800 s in 0.008 s steps
     double max_rk4_dt_s = 0.00025; // Sub-step for high-accuracy RK4 (<1e-4 mV vs matrix exp)
+
+    // Live bidirectional PhysiCell coupling controls (defaults preserve full 3D active behavior)
+    std::string live_topology = "full_3d"; // "full_3d", "within_layers", or "uncoupled"
+    double live_current_scale = 1.0;       // 0.0 = hyperpolarized clamp (Kir2.1 control), 1.0 = native hypoxic drive
 };
 
 struct GraphSet {
