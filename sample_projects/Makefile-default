@@ -79,7 +79,7 @@ list-projects:
 	@echo "Sample projects: template biorobots-sample cancer-biorobots-sample cancer-immune-sample"
 	@echo "                 celltypes3-sample heterogeneity-sample pred-prey-farmer virus-macrophage-sample"
 	@echo "                 worm-sample interaction-sample mechano-sample rules-sample physimess-sample custom-division-sample"
-	@echo "                 asymmetric-division-sample immune-function-sample episode-sample"
+	@echo "                 asymmetric-division-sample immune-function-sample episode-sample bioelectric-spheroid-sample"
 	@echo ""
 	@echo "Sample intracellular projects: template_BM ode-energy-sample physiboss-cell-lines-sample"
 	@echo "                 cancer-metabolism-sample physiboss-tutorial physiboss-tutorial-invasion"
@@ -237,6 +237,15 @@ episode-sample:
 	cp Makefile Makefile-backup
 	cp ./sample_projects/episode/Makefile .
 	cp -r ./sample_projects/episode/config/* ./config
+
+bioelectric-spheroid-sample:
+	cp -r ./sample_projects/bioelectric_spheroid/custom_modules/* ./custom_modules/
+	touch main.cpp && cp main.cpp main-backup.cpp
+	cp ./sample_projects/bioelectric_spheroid/main.cpp ./main.cpp
+	cp Makefile Makefile-backup
+	cp ./sample_projects/bioelectric_spheroid/Makefile .
+	cp ./config/PhysiCell_settings.xml ./config/PhysiCell_settings-backup.xml
+	cp -r ./sample_projects/bioelectric_spheroid/config/* ./config/
 
 # ---- intracellular projects 
 ode-energy-sample:
