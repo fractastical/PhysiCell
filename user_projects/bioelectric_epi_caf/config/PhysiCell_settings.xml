@@ -329,5 +329,6 @@
         <physivolt_coupling_S type="double" units="S" description="Uniform gap-junction conductance G_0 (C_m = 1e-11 F)">7.5e-10</physivolt_coupling_S>
         <physivolt_seed_count type="int" units="none" description="Depolarized surface seeds for final Lean replay export">24</physivolt_seed_count>
         <physivolt_control_seed type="int" units="none" description="Deterministic RNG seed for topology controls">713</physivolt_control_seed>
+        <physivolt_within_layer_dz_um type="double" units="micron" description="Z-slab tolerance for within-layer contact edges on migrated 3D tissues">5.0</physivolt_within_layer_dz_um>
     </user_parameters>
 </PhysiCell_settings>

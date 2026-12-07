@@ -1,0 +1,266 @@
+<PhysiCell_settings version="devel-version">
+
+    <domain>
+        <x_min>-240</x_min>
+        <x_max>240</x_max>
+        <y_min>-240</y_min>
+        <y_max>240</y_max>
+        <z_min>-240</z_min>
+        <z_max>240</z_max>
+        <dx>20</dx>
+        <dy>20</dy>
+        <dz>20</dz>
+        <use_2D>false</use_2D>
+    </domain>
+
+    <overall>
+        <max_time units="min">720</max_time>
+        <time_units>min</time_units>
+        <space_units>micron</space_units>
+        <dt_diffusion units="min">0.01</dt_diffusion>
+        <dt_mechanics units="min">0.1</dt_mechanics>
+        <dt_phenotype units="min">6</dt_phenotype>
+    </overall>
+
+    <parallel>
+        <omp_num_threads>4</omp_num_threads>
+    </parallel>
+
+    <save>
+        <folder>output</folder>
+        <full_data>
+            <interval units="min">360</interval>
+            <enable>true</enable>
+        </full_data>
+        <SVG>
+            <interval units="min">360</interval>
+            <enable>true</enable>
+            <plot_substrate enabled="true" limits="false">
+                <substrate>oxygen</substrate>
+                <colormap>YlOrRd</colormap>
+                <min_conc>0</min_conc>
+                <max_conc>38</max_conc>
+            </plot_substrate>
+        </SVG>
+        <legacy_data>
+            <enable>false</enable>
+        </legacy_data>
+    </save>
+
+    <options>
+        <legacy_random_points_on_sphere_in_divide>false</legacy_random_points_on_sphere_in_divide>
+        <virtual_wall_at_domain_edge>true</virtual_wall_at_domain_edge>
+        <disable_automated_spring_adhesions>false</disable_automated_spring_adhesions>
+        <random_seed>713</random_seed>
+    </options>
+
+    <microenvironment_setup>
+        <variable name="oxygen" units="mmHg" ID="0">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">100000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.1</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="mmHg">38.0</initial_condition>
+            <Dirichlet_boundary_condition units="mmHg" enabled="true">38.0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="true">38.0</boundary_value>
+                <boundary_value ID="xmax" enabled="true">38.0</boundary_value>
+                <boundary_value ID="ymin" enabled="true">38.0</boundary_value>
+                <boundary_value ID="ymax" enabled="true">38.0</boundary_value>
+                <boundary_value ID="zmin" enabled="true">38.0</boundary_value>
+                <boundary_value ID="zmax" enabled="true">38.0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <options>
+            <calculate_gradients>true</calculate_gradients>
+            <track_internalized_substrates_in_each_agent>false</track_internalized_substrates_in_each_agent>
+        </options>
+    </microenvironment_setup>
+
+    <cell_definitions>
+        <cell_definition name="tumor" ID="0">
+            <phenotype>
+                <cycle code="5" name="live">
+                    <phase_transition_rates units="1/min">
+                        <rate start_index="0" end_index="0" fixed_duration="false">0.00072</rate>
+                    </phase_transition_rates>
+                </cycle>
+                <death>
+                    <model code="100" name="apoptosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">516</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">0.05</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">0</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">1.66667e-02</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">5.83333e-03</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                    <model code="101" name="necrosis">
+                        <death_rate units="1/min">0.0028</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">0</duration>
+                            <duration index="1" fixed_duration="true">86400</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">1.11667e-2</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">8.33333e-4</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">5.33333e-5</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">2.16667e-3</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                </death>
+                <volume>
+                    <total units="micron^3">2494</total>
+                    <fluid_fraction units="dimensionless">0.75</fluid_fraction>
+                    <nuclear units="micron^3">540</nuclear>
+                    <fluid_change_rate units="1/min">0.05</fluid_change_rate>
+                    <cytoplasmic_biomass_change_rate units="1/min">0.0045</cytoplasmic_biomass_change_rate>
+                    <nuclear_biomass_change_rate units="1/min">0.0055</nuclear_biomass_change_rate>
+                    <calcified_fraction units="dimensionless">0</calcified_fraction>
+                    <calcification_rate units="1/min">0</calcification_rate>
+                    <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                </volume>
+                <mechanics>
+                    <cell_cell_adhesion_strength units="micron/min">0.4</cell_cell_adhesion_strength>
+                    <cell_cell_repulsion_strength units="micron/min">10.0</cell_cell_repulsion_strength>
+                    <relative_maximum_adhesion_distance units="dimensionless">1.25</relative_maximum_adhesion_distance>
+                    <cell_adhesion_affinities>
+                        <cell_adhesion_affinity name="tumor">1.0</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="motile tumor">0.3</cell_adhesion_affinity>
+                    </cell_adhesion_affinities>
+                    <options>
+                        <set_relative_equilibrium_distance enabled="false" units="dimensionless">1.8</set_relative_equilibrium_distance>
+                        <set_absolute_equilibrium_distance enabled="false" units="micron">15.12</set_absolute_equilibrium_distance>
+                    </options>
+                    <attachment_elastic_constant units="1/min">0.01</attachment_elastic_constant>
+                    <attachment_rate units="1/min">0.0</attachment_rate>
+                    <detachment_rate units="1/min">0.0</detachment_rate>
+                    <maximum_number_of_attachments>12</maximum_number_of_attachments>
+                </mechanics>
+                <motility>
+                    <speed units="micron/min">0.0</speed>
+                    <persistence_time units="min">5</persistence_time>
+                    <migration_bias units="dimensionless">0.0</migration_bias>
+                    <options>
+                        <enabled>true</enabled>
+                        <use_2D>false</use_2D>
+                        <chemotaxis>
+                            <enabled>false</enabled>
+                            <substrate>oxygen</substrate>
+                            <direction>1</direction>
+                        </chemotaxis>
+                    </options>
+                </motility>
+                <secretion>
+                    <substrate name="oxygen">
+                        <secretion_rate units="1/min">0</secretion_rate>
+                        <secretion_target units="substrate density">38</secretion_target>
+                        <uptake_rate units="1/min">10.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0</net_export_rate>
+                    </substrate>
+                </secretion>
+                <cell_interactions>
+                    <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
+                    <necrotic_phagocytosis_rate units="1/min">0</necrotic_phagocytosis_rate>
+                    <other_dead_phagocytosis_rate units="1/min">0</other_dead_phagocytosis_rate>
+                    <live_phagocytosis_rates>
+                        <phagocytosis_rate name="tumor">0</phagocytosis_rate>
+                        <phagocytosis_rate name="motile tumor">0</phagocytosis_rate>
+                    </live_phagocytosis_rates>
+                    <attack_rates>
+                        <attack_rate name="tumor">0</attack_rate>
+                        <attack_rate name="motile tumor">0</attack_rate>
+                    </attack_rates>
+                    <attack_damage_rate units="1/min">1</attack_damage_rate>
+                    <attack_duration units="min">0.1</attack_duration>
+                    <fusion_rates>
+                        <fusion_rate name="tumor">0</fusion_rate>
+                        <fusion_rate name="motile tumor">0</fusion_rate>
+                    </fusion_rates>
+                </cell_interactions>
+                <cell_transformations>
+                    <transformation_rates>
+                        <transformation_rate name="tumor">0</transformation_rate>
+                        <transformation_rate name="motile tumor">0.001</transformation_rate>
+                    </transformation_rates>
+                </cell_transformations>
+                <cell_integrity>
+                    <damage_rate units="1/min">0.0</damage_rate>
+                    <damage_repair_rate units="1/min">0.0</damage_repair_rate>
+                </cell_integrity>
+            </phenotype>
+            <custom_data>
+                <membrane_voltage_mV conserved="false" units="mV" description="Gap-junction-coupled membrane voltage (PhysiVolt)">-70.0</membrane_voltage_mV>
+                <depolarization_mV conserved="false" units="mV" description="Non-negative shift max(0, V_m - V_rest) for PhysiCell Hill grammar rules">0.0</depolarization_mV>
+                <electrical_degree conserved="false" units="dimensionless" description="Number of active gap-junction edges">0.0</electrical_degree>
+                <gj_conductance_scale conserved="false" units="dimensionless" description="Grammar-controlled hemichannel conductance multiplier (0..1)">0.25</gj_conductance_scale>
+                <depolarizing_current_pA conserved="false" units="pA" description="Grammar-controlled depolarizing current drive (base hypoxic drive)">0.6</depolarizing_current_pA>
+                <is_voltage_seed conserved="false" units="dimensionless" description="1 if initialized in depolarized stimulus patch">0.0</is_voltage_seed>
+            </custom_data>
+        </cell_definition>
+
+        <cell_definition name="motile tumor" ID="1" parent_type="tumor">
+            <phenotype>
+                <motility>
+                    <speed units="micron/min">0.47</speed>
+                    <persistence_time units="min">5</persistence_time>
+                    <migration_bias units="dimensionless">0.18</migration_bias>
+                    <options>
+                        <enabled>true</enabled>
+                        <use_2D>false</use_2D>
+                        <chemotaxis>
+                            <enabled>true</enabled>
+                            <substrate>oxygen</substrate>
+                            <direction>1</direction>
+                        </chemotaxis>
+                    </options>
+                </motility>
+                <cell_transformations>
+                    <transformation_rates>
+                        <transformation_rate name="tumor">0.0</transformation_rate>
+                        <transformation_rate name="motile tumor">0.0</transformation_rate>
+                    </transformation_rates>
+                </cell_transformations>
+            </phenotype>
+            <custom_data>
+                <gj_conductance_scale conserved="false" units="dimensionless">0.5</gj_conductance_scale>
+                <depolarizing_current_pA conserved="false" units="pA">0.5</depolarizing_current_pA>
+            </custom_data>
+        </cell_definition>
+    </cell_definitions>
+
+    <initial_conditions>
+        <cell_positions type="csv" enabled="false">
+            <folder>./config</folder>
+            <filename>cells.csv</filename>
+        </cell_positions>
+    </initial_conditions>
+
+    <cell_rules>
+        <rulesets>
+            <ruleset protocol="CBHG" version="3.0" format="csv" enabled="true">
+                <folder>./config</folder>
+                <filename>cell_rules.csv</filename>
+            </ruleset>
+        </rulesets>
+        <settings />
+    </cell_rules>
+
+    <user_parameters>
+        <spheroid_radius_um type="double" units="micron" description="Initial 3D hypoxic tumor spheroid radius">70.0</spheroid_radius_um>
+        <physivolt_live_step_s type="double" units="s" description="Fast electrical relaxation duration solved per phenotype interval">0.25</physivolt_live_step_s>
+        <physivolt_rest_mV type="double" units="mV" description="Resting / leak membrane potential E_leak">-70.0</physivolt_rest_mV>
+        <physivolt_start_mV type="double" units="mV" description="Initial seed patch voltage for Lean-verified replay export">-38.0</physivolt_start_mV>
+        <physivolt_coupling_S type="double" units="S" description="Uniform gap-junction conductance G_0 (C_m = 1e-11 F)">7.5e-10</physivolt_coupling_S>
+        <physivolt_seed_count type="int" units="none" description="Depolarized surface seeds for final Lean replay export">28</physivolt_seed_count>
+        <physivolt_control_seed type="int" units="none" description="Deterministic RNG seed for topology controls">713</physivolt_control_seed>
+        <physivolt_within_layer_dz_um type="double" units="micron" description="Z-slab tolerance for within-layer contact edges on migrated 3D tissues">5.0</physivolt_within_layer_dz_um>
+    </user_parameters>
+</PhysiCell_settings>

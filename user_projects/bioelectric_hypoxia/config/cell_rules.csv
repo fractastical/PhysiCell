@@ -1,0 +1,13 @@
+tumor,oxygen,increases,cycle entry,7.2e-03,21.5,4,0
+tumor,pressure,decreases,cycle entry,0,0.25,3,0
+tumor,oxygen,decreases,necrosis,0,3.75,8,0
+tumor,oxygen,decreases,transform to motile tumor,0.0,6.75,8,0
+motile tumor,oxygen,increases,cycle entry,7.2e-03,21.5,4,0
+motile tumor,pressure,decreases,cycle entry,0,0.25,3,0
+motile tumor,oxygen,decreases,necrosis,0,3.75,8,0
+motile tumor,oxygen,increases,transform to tumor,0.005,6.75,8,0
+tumor,oxygen,decreases,custom:depolarizing_current_pA,0.0,22.0,4,0
+tumor,oxygen,increases,custom:gj_conductance_scale,1.0,10.0,4,0
+tumor,custom:depolarization_mV,increases,transform to motile tumor,0.003,10.0,4,0
+motile tumor,oxygen,decreases,custom:depolarizing_current_pA,0.0,22.0,4,0
+motile tumor,custom:depolarization_mV,increases,migration speed,1.5,10.0,4,0

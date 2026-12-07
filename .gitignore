@@ -15,6 +15,7 @@ studio_debug.log
 user_projects/*
 !user_projects/empty.txt
 !user_projects/bioelectric_epi_caf/
+!user_projects/bioelectric_hypoxia/
 Studio.zip
 /studio
 

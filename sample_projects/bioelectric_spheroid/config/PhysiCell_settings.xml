@@ -209,7 +209,10 @@
             </phenotype>
             <custom_data>
                 <membrane_voltage_mV conserved="false" units="mV" description="Gap-junction-coupled membrane voltage (PhysiVolt)">-70.0</membrane_voltage_mV>
+                <depolarization_mV conserved="false" units="mV" description="Non-negative shift max(0, V_m - V_rest) for PhysiCell Hill grammar rules">0.0</depolarization_mV>
                 <electrical_degree conserved="false" units="dimensionless" description="Number of active electrical contact edges">0.0</electrical_degree>
+                <gj_conductance_scale conserved="false" units="dimensionless" description="Hemichannel conductance multiplier (0..1)">1.0</gj_conductance_scale>
+                <depolarizing_current_pA conserved="false" units="pA" description="Grammar-controlled depolarizing current drive">0.0</depolarizing_current_pA>
                 <is_voltage_seed conserved="false" units="dimensionless" description="1 if initialized in depolarized stimulus patch">0.0</is_voltage_seed>
             </custom_data>
         </cell_definition>

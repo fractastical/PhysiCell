@@ -45,6 +45,7 @@ int main( int argc, char* argv[] )
     vp.coupling_S = parameters.doubles("physivolt_coupling_S");
     vp.seed_count = parameters.ints("physivolt_seed_count");
     vp.control_seed = static_cast<uint32_t>(parameters.ints("physivolt_control_seed"));
+    vp.within_layer_dz_um = parameters.doubles("physivolt_within_layer_dz_um");
     const double live_step_s = parameters.doubles("physivolt_live_step_s");
 
     set_save_biofvm_mesh_as_matlab(true);
