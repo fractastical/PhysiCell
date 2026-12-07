@@ -80,6 +80,14 @@ std::vector<Edge> maslov_sneppen_rewire(
     return edges;
 }
 
+inline double effective_bistable_gain(const Parameters& p) {
+    if (p.bistable_gain_per_mV2_s > 0.0) return p.bistable_gain_per_mV2_s;
+    const double leak_rate = p.leak_S / p.capacitance_F;
+    const double denom = (p.bistable_low_mV - p.bistable_thresh_mV) *
+                         (p.bistable_low_mV - p.bistable_depol_mV);
+    return (denom != 0.0) ? (leak_rate / denom) : 0.001932367149758454;
+}
+
 void compute_rhs(
     const std::vector<double>& v,
     const std::vector<Edge>& edges,
@@ -95,11 +103,13 @@ void compute_rhs(
             dvdt[i] = -leak_rate * (v[i] - p.rest_mV);
         }
     } else {
-        // Cubic bistable drift: -gain * (V - V_rest)*(V - V_thresh)*(V - V_depol)
+        // Cubic bistable drift matching anatomical-compiler/generate_bistable.py:
+        // -cubic_scale * (V - LOW_MV)*(V - THRESHOLD_MV)*(V - HIGH_MV)
+        const double gain = effective_bistable_gain(p);
         for (size_t i = 0; i < n; ++i) {
             const double vi = v[i];
-            dvdt[i] = -p.bistable_gain_per_mV2_s *
-                      (vi - p.rest_mV) *
+            dvdt[i] = -gain *
+                      (vi - p.bistable_low_mV) *
                       (vi - p.bistable_thresh_mV) *
                       (vi - p.bistable_depol_mV);
         }
@@ -133,10 +143,11 @@ void compute_rhs_weighted(
             dvdt[i] = -leak_rate * (v[i] - p.rest_mV) + pA_to_mV_per_s * current_pA[i];
         }
     } else {
+        const double gain = effective_bistable_gain(p);
         for (size_t i = 0; i < n; ++i) {
             const double vi = v[i];
-            dvdt[i] = -p.bistable_gain_per_mV2_s *
-                      (vi - p.rest_mV) *
+            dvdt[i] = -gain *
+                      (vi - p.bistable_low_mV) *
                       (vi - p.bistable_thresh_mV) *
                       (vi - p.bistable_depol_mV)
                       + pA_to_mV_per_s * current_pA[i];
@@ -302,7 +313,10 @@ TraceResult solve_trace(
     res.frames_mV.resize(n_frames);
     res.core_mean_delta_mV.resize(n_frames, 0.0);
 
-    std::vector<double> v(n_cells, params.rest_mV);
+    const double baseline_mV = (params.kinetics == Kinetics::CubicBistable)
+                                   ? params.bistable_low_mV
+                                   : params.rest_mV;
+    std::vector<double> v(n_cells, baseline_mV);
     std::vector<char> is_seed(n_cells, 0);
     for (size_t i = 0; i < seed_indices.size(); ++i) {
         v[seed_indices[i]] = params.start_mV;
@@ -316,7 +330,7 @@ TraceResult solve_trace(
         res.frames_mV[f] = v;
         double sum_dv = 0.0;
         for (size_t c = 0; c < core_indices.size(); ++c) {
-            sum_dv += (v[core_indices[c]] - params.rest_mV);
+            sum_dv += (v[core_indices[c]] - baseline_mV);
         }
         const double mean_dv = core_indices.empty() ? 0.0 : (sum_dv / core_indices.size());
         res.core_mean_delta_mV[f] = mean_dv;
@@ -560,12 +574,22 @@ bool export_replay_json(
     out << "    \"startMv\": " << p.start_mV << ",\n";
     out << "    \"capacitanceF\": " << p.capacitance_F << ",\n";
     out << "    \"leakS\": " << p.leak_S << ",\n";
+    out << "    \"coupledS\": " << p.coupling_S << ",\n";
     out << "    \"couplingS\": " << p.coupling_S << ",\n";
+    out << "    \"contactFactor\": " << p.contact_radius_factor << ",\n";
+    out << "    \"stepSeconds\": " << p.max_rk4_dt_s << ",\n";
     out << "    \"stimulusDirection\": \"" << p.stimulus_direction << "\",\n";
-    out << "    \"contactRadiusFactor\": " << p.contact_radius_factor << ",\n";
     out << "    \"withinLayerDzUm\": " << p.within_layer_dz_um << ",\n";
     out << "    \"controlSeed\": " << p.control_seed << "\n";
     out << "  },\n";
+
+    // Top-level seeded array (exact key consumed by anatomical-compiler/generate_bistable.py)
+    out << "  \"seeded\": [";
+    for (size_t i = 0; i < exp.seed_indices.size(); ++i) {
+        if (i) out << ",";
+        out << exp.seed_indices[i];
+    }
+    out << "],\n";
 
     // timeSeconds
     out << "  \"timeSeconds\": [";
@@ -602,6 +626,9 @@ bool export_replay_json(
 
     // Topology comparison controls
     out << "  \"topology\": {\n";
+    out << "    \"depthAxis\": \"Z\",\n";
+    out << "    \"layerToleranceUm\": " << p.within_layer_dz_um << ",\n";
+    out << "    \"coreRadiusFraction\": " << p.core_radius_fraction << ",\n";
     out << "    \"coreIndices\": [";
     for (size_t i = 0; i < exp.core_indices.size(); ++i) {
         if (i) out << ",";

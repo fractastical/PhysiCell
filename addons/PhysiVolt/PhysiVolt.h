@@ -46,13 +46,17 @@ struct Parameters {
     double leak_S = 2.0e-11;       // tau = C_m / g_leak = 0.5 s
     double coupling_S = 7.5e-10;   // G_ij / C_m = 75 s^-1
 
-    // Cubic bistable parameters: dV/dt = -bistable_gain * (V - rest)*(V - thresh)*(V - depol) + (G/Cm)*sum(Vj - Vi)
+    // Cubic bistable parameters matching anatomical-compiler/generate_bistable.py:
+    // dV/dt = -gain * (V - low)*(V - thresh)*(V - depol) + (G/Cm)*sum(Vj - Vi)
+    // If bistable_gain_per_mV2_s <= 0, derived analytically as
+    // (leak_S / capacitance_F) / ((low - thresh) * (low - depol)) (~0.001932367 mV^-2 s^-1).
+    double bistable_low_mV = -65.0;
     double bistable_thresh_mV = -42.0;
     double bistable_depol_mV = -20.0;
-    double bistable_gain_per_mV2_s = 0.008;
+    double bistable_gain_per_mV2_s = 0.0;
 
-    // Contact-graph construction
-    double contact_radius_factor = 1.25;
+    // Contact-graph construction (matches passive_model.py CONTACT_FACTOR = 1.06)
+    double contact_radius_factor = 1.06;
     double within_layer_dz_um = 0.01;
     uint32_t control_seed = 713;
     int rewire_swaps_per_edge = 10;
