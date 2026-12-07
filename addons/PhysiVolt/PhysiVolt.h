@@ -134,12 +134,34 @@ ExperimentResult run_topology_experiment(
     const Parameters& params
 );
 
+struct LiveStepSummary {
+    int num_cells = 0;
+    int num_edges = 0;
+    int heterotypic_edges = 0;
+    double mean_voltage_mV = -70.0;
+    double max_depolarization_mV = 0.0;
+    double mean_depolarization_mV = 0.0;
+    double mean_gj_scale = 1.0;
+};
+
+// Advance live Cell::custom_data membrane voltages on the current 3D contact graph.
+// Reads custom:membrane_voltage_mV, custom:gj_conductance_scale (default 1.0), and
+// custom:depolarizing_current_pA (default 0.0); writes updated custom:membrane_voltage_mV,
+// non-negative custom:depolarization_mV (for PhysiCell Hill grammar rules), and
+// custom:electrical_degree. Edge conductance is symmetric: G_ij = G_0 * sqrt(s_i * s_j).
+LiveStepSummary step_live_bioelectricity(
+    const std::vector<PhysiCell::Cell*>& cells,
+    const Parameters& params,
+    double duration_s
+);
+
 // Copy a chosen frame's voltages & electrical degrees into Cell::custom_data for SVG/MultiCellDS output.
 void write_to_cell_custom_data(
     const std::vector<PhysiCell::Cell*>& cells,
     const TraceResult& trace,
     const std::vector<int>& seed_indices,
-    int frame_index
+    int frame_index,
+    double rest_mV = -70.0
 );
 
 // Export fixed-replay.json format directly compatible with delphisci/scripts/spheroid/check-replay.mjs.

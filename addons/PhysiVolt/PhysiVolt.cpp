@@ -114,6 +114,44 @@ void compute_rhs(
     }
 }
 
+void compute_rhs_weighted(
+    const std::vector<double>& v,
+    const std::vector<Edge>& edges,
+    const std::vector<double>& edge_scale,
+    const std::vector<double>& current_pA,
+    const Parameters& p,
+    std::vector<double>& dvdt
+) {
+    const size_t n = v.size();
+    const double leak_rate = p.leak_S / p.capacitance_F;         // s^-1
+    const double coup_rate = p.coupling_S / p.capacitance_F;     // s^-1
+    // I[pA] * 1e-12 A / C_m[F] * 1e3 mV/V = I[pA] * 1e-9 / C_m[F] (mV/s)
+    const double pA_to_mV_per_s = 1.0e-9 / p.capacitance_F;
+
+    if (p.kinetics == Kinetics::PassiveRC) {
+        for (size_t i = 0; i < n; ++i) {
+            dvdt[i] = -leak_rate * (v[i] - p.rest_mV) + pA_to_mV_per_s * current_pA[i];
+        }
+    } else {
+        for (size_t i = 0; i < n; ++i) {
+            const double vi = v[i];
+            dvdt[i] = -p.bistable_gain_per_mV2_s *
+                      (vi - p.rest_mV) *
+                      (vi - p.bistable_thresh_mV) *
+                      (vi - p.bistable_depol_mV)
+                      + pA_to_mV_per_s * current_pA[i];
+        }
+    }
+
+    for (size_t e = 0; e < edges.size(); ++e) {
+        const int a = edges[e].a;
+        const int b = edges[e].b;
+        const double flux = coup_rate * edge_scale[e] * (v[b] - v[a]);
+        dvdt[a] += flux;
+        dvdt[b] -= flux;
+    }
+}
+
 void write_edge_array(std::ofstream& out, const std::vector<Edge>& edges) {
     out << "[";
     for (size_t i = 0; i < edges.size(); ++i) {
@@ -360,11 +398,116 @@ ExperimentResult run_topology_experiment(
     return exp;
 }
 
+LiveStepSummary step_live_bioelectricity(
+    const std::vector<PhysiCell::Cell*>& cells,
+    const Parameters& params,
+    double duration_s
+) {
+    LiveStepSummary summary;
+    const int n = static_cast<int>(cells.size());
+    summary.num_cells = n;
+    if (n == 0 || duration_s <= 0.0) return summary;
+
+    std::vector<double> v(n, params.rest_mV);
+    std::vector<double> gj_scale(n, 1.0);
+    std::vector<double> current_pA(n, 0.0);
+
+    double sum_gj = 0.0;
+    for (int i = 0; i < n; ++i) {
+        PhysiCell::Cell* c = cells[i];
+        const int v_idx = c->custom_data.find_variable_index("membrane_voltage_mV");
+        if (v_idx >= 0) v[i] = c->custom_data[v_idx];
+        const int g_idx = c->custom_data.find_variable_index("gj_conductance_scale");
+        if (g_idx >= 0) gj_scale[i] = std::max(0.0, c->custom_data[g_idx]);
+        const int i_idx = c->custom_data.find_variable_index("depolarizing_current_pA");
+        if (i_idx >= 0) current_pA[i] = c->custom_data[i_idx];
+        // Dead cells decouple electrically and carry no active drive
+        if (c->phenotype.death.dead) {
+            gj_scale[i] = 0.0;
+            current_pA[i] = 0.0;
+        }
+        sum_gj += gj_scale[i];
+    }
+    summary.mean_gj_scale = sum_gj / n;
+
+    // Build live 3D contact graph with symmetric hemichannel weights G_ij = G_0 * sqrt(s_i * s_j)
+    std::vector<Edge> edges;
+    std::vector<double> edge_scale;
+    std::vector<int> deg(n, 0);
+    int heterotypic = 0;
+
+    for (int i = 0; i < n; ++i) {
+        if (gj_scale[i] <= 0.0) continue;
+        const double ri = cells[i]->phenotype.geometry.radius;
+        for (int j = i + 1; j < n; ++j) {
+            if (gj_scale[j] <= 0.0) continue;
+            const double rj = cells[j]->phenotype.geometry.radius;
+            const double cutoff = params.contact_radius_factor * (ri + rj);
+            const double d = dist3(cells[i]->position, cells[j]->position);
+            if (d <= cutoff) {
+                const double w = std::sqrt(gj_scale[i] * gj_scale[j]);
+                if (w > 0.0) {
+                    edges.push_back({ i, j });
+                    edge_scale.push_back(w);
+                    deg[i]++;
+                    deg[j]++;
+                    if (cells[i]->type != cells[j]->type) heterotypic++;
+                }
+            }
+        }
+    }
+    summary.num_edges = static_cast<int>(edges.size());
+    summary.heterotypic_edges = heterotypic;
+
+    // Sub-stepped RK4 integration
+    const int substeps = std::max(1, static_cast<int>(std::ceil(duration_s / params.max_rk4_dt_s)));
+    const double h = duration_s / substeps;
+    std::vector<double> k1(n), k2(n), k3(n), k4(n), tmp(n);
+
+    for (int s = 0; s < substeps; ++s) {
+        compute_rhs_weighted(v, edges, edge_scale, current_pA, params, k1);
+        for (int i = 0; i < n; ++i) tmp[i] = v[i] + 0.5 * h * k1[i];
+        compute_rhs_weighted(tmp, edges, edge_scale, current_pA, params, k2);
+        for (int i = 0; i < n; ++i) tmp[i] = v[i] + 0.5 * h * k2[i];
+        compute_rhs_weighted(tmp, edges, edge_scale, current_pA, params, k3);
+        for (int i = 0; i < n; ++i) tmp[i] = v[i] + h * k3[i];
+        compute_rhs_weighted(tmp, edges, edge_scale, current_pA, params, k4);
+        for (int i = 0; i < n; ++i) {
+            v[i] += (h / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+        }
+    }
+
+    // Write voltages, non-negative depolarization_mV (for PhysiCell Hill grammar rules), and degree
+    double sum_v = 0.0;
+    double sum_depol = 0.0;
+    double max_depol = 0.0;
+    for (int i = 0; i < n; ++i) {
+        PhysiCell::Cell* c = cells[i];
+        const double depol = std::max(0.0, v[i] - params.rest_mV);
+        const int v_idx = c->custom_data.find_variable_index("membrane_voltage_mV");
+        if (v_idx >= 0) c->custom_data[v_idx] = v[i];
+        const int dp_idx = c->custom_data.find_variable_index("depolarization_mV");
+        if (dp_idx >= 0) c->custom_data[dp_idx] = depol;
+        const int d_idx = c->custom_data.find_variable_index("electrical_degree");
+        if (d_idx >= 0) c->custom_data[d_idx] = static_cast<double>(deg[i]);
+
+        sum_v += v[i];
+        sum_depol += depol;
+        if (depol > max_depol) max_depol = depol;
+    }
+
+    summary.mean_voltage_mV = sum_v / n;
+    summary.mean_depolarization_mV = sum_depol / n;
+    summary.max_depolarization_mV = max_depol;
+    return summary;
+}
+
 void write_to_cell_custom_data(
     const std::vector<PhysiCell::Cell*>& cells,
     const TraceResult& trace,
     const std::vector<int>& seed_indices,
-    int frame_index
+    int frame_index,
+    double rest_mV
 ) {
     if (cells.empty() || trace.frames_mV.empty()) return;
     const int n = static_cast<int>(cells.size());
@@ -380,8 +523,11 @@ void write_to_cell_custom_data(
 
     for (int i = 0; i < n; ++i) {
         PhysiCell::Cell* c = cells[i];
+        const double vi = trace.frames_mV[fi][i];
         const int v_idx = c->custom_data.find_variable_index("membrane_voltage_mV");
-        if (v_idx >= 0) c->custom_data[v_idx] = trace.frames_mV[fi][i];
+        if (v_idx >= 0) c->custom_data[v_idx] = vi;
+        const int dp_idx = c->custom_data.find_variable_index("depolarization_mV");
+        if (dp_idx >= 0) c->custom_data[dp_idx] = std::max(0.0, vi - rest_mV);
         const int d_idx = c->custom_data.find_variable_index("electrical_degree");
         if (d_idx >= 0) c->custom_data[d_idx] = static_cast<double>(deg[i]);
         const int s_idx = c->custom_data.find_variable_index("is_voltage_seed");

@@ -1,0 +1,11 @@
+epithelial_tumor,pressure,decreases,cycle entry,0.0,1.0,4,0
+epithelial_tumor,ecm,increases,transform to mesenchymal_tumor,0.002,0.75,4,0
+epithelial_tumor,oxygen,decreases,custom:depolarizing_current_pA,0.0,26.0,4,0
+epithelial_tumor,oxygen,increases,custom:gj_conductance_scale,1.0,12.0,4,0
+epithelial_tumor,custom:depolarization_mV,increases,cycle entry,0.003,8.0,4,0
+epithelial_tumor,custom:depolarization_mV,increases,transform to mesenchymal_tumor,0.005,10.0,4,0
+mesenchymal_tumor,oxygen,decreases,custom:depolarizing_current_pA,0.0,26.0,4,0
+mesenchymal_tumor,ecm,increases,migration speed,1.5,0.5,4,0
+mesenchymal_tumor,custom:depolarization_mV,increases,migration speed,2.5,8.0,4,0
+fibroblast,ecm,increases,migration speed,1.2,0.5,4,0
+fibroblast,custom:depolarization_mV,increases,custom:gj_conductance_scale,1.0,6.0,4,0
