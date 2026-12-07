@@ -445,7 +445,7 @@ LiveStepSummary step_live_bioelectricity(
     summary.mean_gj_scale = sum_gj / n;
 
     // Build live contact graph with symmetric hemichannel weights G_ij = G_0 * sqrt(s_i * s_j)
-    // Respects params.live_topology ("full_3d", "within_layers", or "uncoupled" / Cx43 block)
+    // Respects params.live_topology ("full_3d", "within_layers", "edge_matched_3d", or "uncoupled")
     std::vector<Edge> edges;
     std::vector<double> edge_scale;
     std::vector<int> deg(n, 0);
@@ -453,27 +453,69 @@ LiveStepSummary step_live_bioelectricity(
 
     if (params.live_topology != "uncoupled" && params.coupling_S > 0.0) {
         const bool slab_only = (params.live_topology == "within_layers");
+        const bool edge_matched = (params.live_topology == "edge_matched_3d");
+
+        struct CandidateEdge {
+            int a;
+            int b;
+            double w;
+            uint64_t key;
+        };
+        std::vector<CandidateEdge> cands;
+        size_t k_slab = 0;
+
+        auto edge_hash = [&](int id_a, int id_b) -> uint64_t {
+            uint64_t lo = static_cast<uint64_t>(std::min(id_a, id_b));
+            uint64_t hi = static_cast<uint64_t>(std::max(id_a, id_b));
+            uint64_t z = (hi << 32) ^ lo ^ (static_cast<uint64_t>(params.control_seed) * 0x9e3779b97f4a7c15ULL);
+            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+            return z ^ (z >> 31);
+        };
+
         for (int i = 0; i < n; ++i) {
             if (gj_scale[i] <= 0.0) continue;
             const double ri = cells[i]->phenotype.geometry.radius;
             for (int j = i + 1; j < n; ++j) {
                 if (gj_scale[j] <= 0.0) continue;
-                if (slab_only && std::fabs(cells[i]->position[2] - cells[j]->position[2]) > params.within_layer_dz_um) {
-                    continue;
-                }
+                const bool in_slab = std::fabs(cells[i]->position[2] - cells[j]->position[2]) <= params.within_layer_dz_um;
+                if (slab_only && !in_slab) continue;
                 const double rj = cells[j]->phenotype.geometry.radius;
                 const double cutoff = params.contact_radius_factor * (ri + rj);
                 const double d = dist3(cells[i]->position, cells[j]->position);
                 if (d <= cutoff) {
                     const double w = std::sqrt(gj_scale[i] * gj_scale[j]);
                     if (w > 0.0) {
-                        edges.push_back({ i, j });
-                        edge_scale.push_back(w);
-                        deg[i]++;
-                        deg[j]++;
-                        if (cells[i]->type != cells[j]->type) heterotypic++;
+                        if (edge_matched) {
+                            if (in_slab) k_slab++;
+                            cands.push_back({ i, j, w, edge_hash(cells[i]->ID, cells[j]->ID) });
+                        } else {
+                            edges.push_back({ i, j });
+                            edge_scale.push_back(w);
+                            deg[i]++;
+                            deg[j]++;
+                            if (cells[i]->type != cells[j]->type) heterotypic++;
+                        }
                     }
                 }
+            }
+        }
+
+        if (edge_matched && !cands.empty() && k_slab > 0) {
+            const size_t keep = std::min(k_slab, cands.size());
+            if (keep < cands.size()) {
+                std::nth_element(cands.begin(), cands.begin() + keep, cands.end(),
+                    [](const CandidateEdge& u, const CandidateEdge& v) { return u.key < v.key; });
+            }
+            edges.reserve(keep);
+            edge_scale.reserve(keep);
+            for (size_t e = 0; e < keep; ++e) {
+                const CandidateEdge& ce = cands[e];
+                edges.push_back({ ce.a, ce.b });
+                edge_scale.push_back(ce.w);
+                deg[ce.a]++;
+                deg[ce.b]++;
+                if (cells[ce.a]->type != cells[ce.b]->type) heterotypic++;
             }
         }
     }

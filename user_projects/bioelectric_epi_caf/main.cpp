@@ -228,15 +228,21 @@ int main( int argc, char* argv[] )
     SVG_plot(filename, microenvironment, 0.0, PhysiCell_globals.current_time, bioelectric_epi_caf_coloring, paint_by_density_percentage);
 
     // Run Lean-verifiable 5-topology PassiveRC replay audit on the evolved 3D tissue geometry
-    std::cout << "\n[PhysiVolt] Exporting Lean-verifiable 5-topology replay on evolved tissue ("
-              << all_cells->size() << " cells)...\n";
-    PhysiVolt::ExperimentResult exp = PhysiVolt::run_topology_experiment(*all_cells, vp);
-    const std::string replay_path = PhysiCell_settings.folder + "/bioelectric_replay.json";
-    PhysiVolt::export_replay_json(exp, replay_path);
-    std::cout << "[PhysiVolt] Wrote replay JSON: " << replay_path
-              << " (full_3d peak_core_dV=" << std::setprecision(4) << exp.full_3d.peak_core_delta_mV
-              << " mV, within_layers=" << exp.within_layers.peak_core_delta_mV
-              << " mV, rewired=" << exp.degree_preserving_rewire.peak_core_delta_mV << " mV)\n";
+    bool skip_replay = false;
+    if (parameters.bools.find_index("skip_final_replay") != -1) {
+        skip_replay = parameters.bools("skip_final_replay");
+    }
+    if (!skip_replay) {
+        std::cout << "\n[PhysiVolt] Exporting Lean-verifiable 5-topology replay on evolved tissue ("
+                  << all_cells->size() << " cells)...\n";
+        PhysiVolt::ExperimentResult exp = PhysiVolt::run_topology_experiment(*all_cells, vp);
+        const std::string replay_path = PhysiCell_settings.folder + "/bioelectric_replay.json";
+        PhysiVolt::export_replay_json(exp, replay_path);
+        std::cout << "[PhysiVolt] Wrote replay JSON: " << replay_path
+                  << " (full_3d peak_core_dV=" << std::setprecision(4) << exp.full_3d.peak_core_delta_mV
+                  << " mV, within_layers=" << exp.within_layers.peak_core_delta_mV
+                  << " mV, rewired=" << exp.degree_preserving_rewire.peak_core_delta_mV << " mV)\n";
+    }
 
     return 0;
 }
